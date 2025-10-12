@@ -144,13 +144,12 @@ function analyzeModelStructure(markerPositions) {
 function createLegAnimations(hipL, hipR, kneeL, kneeR, analysisData, times, interpolation) {
     const tracks = [];
 
-    // Calculate proper rotation axis for legs (typically around X for front/back swing)
-    // In rest pose, legs point downward, we rotate them around the X axis (side-to-side axis)
+    // Legs should swing forward/backward using Z-axis rotation (not X-axis)
+    // X-axis was causing left-right movement (jumping jacks)
     const legSwingAngle = Math.PI / 10; // 18 degrees - natural walking swing
     const kneeBendAngle = Math.PI / 6; // 30 degrees
 
-    // Left hip - rotates the entire leg forward and backward
-    // Using X-axis rotation for forward/backward swing in character space
+    // Left hip - rotates the leg forward and backward around Z-axis
     const leftHipValues = [];
     const leftHipAngles = [
         legSwingAngle,      // Left leg forward
@@ -165,7 +164,7 @@ function createLegAnimations(hipL, hipR, kneeL, kneeR, analysisData, times, inte
     ];
     
     for (const angle of leftHipAngles) {
-        leftHipValues.push(...new THREE.Quaternion().setFromEuler(new THREE.Euler(angle, 0, 0)).toArray());
+        leftHipValues.push(...new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, angle)).toArray());
     }
     tracks.push(new THREE.QuaternionKeyframeTrack(`${hipL.name}.quaternion`, times, leftHipValues, interpolation));
 
@@ -184,11 +183,11 @@ function createLegAnimations(hipL, hipR, kneeL, kneeR, analysisData, times, inte
     ];
     
     for (const angle of rightHipAngles) {
-        rightHipValues.push(...new THREE.Quaternion().setFromEuler(new THREE.Euler(angle, 0, 0)).toArray());
+        rightHipValues.push(...new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, angle)).toArray());
     }
     tracks.push(new THREE.QuaternionKeyframeTrack(`${hipR.name}.quaternion`, times, rightHipValues, interpolation));
 
-    // Left knee - bends when leg is forward (lifting)
+    // Knees bend when leg is forward (lifting) - rotate around X-axis for bending
     const leftKneeValues = [];
     const leftKneeBends = [
         kneeBendAngle,          // Max bend (leg forward)
@@ -203,7 +202,6 @@ function createLegAnimations(hipL, hipR, kneeL, kneeR, analysisData, times, inte
     ];
     
     for (const bend of leftKneeBends) {
-        // Knee bends around X-axis (negative to bend backward naturally)
         leftKneeValues.push(...new THREE.Quaternion().setFromEuler(new THREE.Euler(-bend, 0, 0)).toArray());
     }
     tracks.push(new THREE.QuaternionKeyframeTrack(`${kneeL.name}.quaternion`, times, leftKneeValues, interpolation));
@@ -236,15 +234,12 @@ function createLegAnimations(hipL, hipR, kneeL, kneeR, analysisData, times, inte
 function createArmAnimations(shoulderL, shoulderR, elbowL, elbowR, analysisData, times, interpolation) {
     const tracks = [];
 
-    // Calculate safe arm swing that won't clip into body
-    // Arms in T-pose extend sideways, so we need to:
-    // 1. Rotate them down first (around Z-axis)
-    // 2. Then swing forward/back (around X-axis)
+    // Arms should hang naturally at the sides with gentle forward/backward sway
+    // First rotate arms down from T-pose, then add subtle swing
+    const armDownAngle = Math.PI / 2; // 90 degrees down from T-pose
+    const armSwingAngle = Math.PI / 18; // 10 degrees forward/backward swing
     
-    const armDownAngle = Math.PI / 2.5; // Rotate arms down from T-pose (~72 degrees)
-    const armSwingAngle = Math.PI / 12; // 15 degrees forward/backward swing
-    
-    // Left shoulder - swing opposite to left leg (natural walking)
+    // Left shoulder - arm hangs down with subtle forward/back swing (opposite to left leg)
     const leftShoulderValues = [];
     const leftArmPhases = [
         { down: armDownAngle, swing: -armSwingAngle },  // Arm back when left leg forward
@@ -259,9 +254,9 @@ function createArmAnimations(shoulderL, shoulderR, elbowL, elbowR, analysisData,
     ];
     
     for (const phase of leftArmPhases) {
-        // Combine rotations: first swing around X (forward/back), then down around Z
-        const qSwing = new THREE.Quaternion().setFromEuler(new THREE.Euler(phase.swing, 0, 0));
+        // First rotate down (Z-axis), then swing forward/back (X-axis)
         const qDown = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, phase.down));
+        const qSwing = new THREE.Quaternion().setFromEuler(new THREE.Euler(phase.swing, 0, 0));
         const combined = qDown.multiply(qSwing);
         leftShoulderValues.push(...combined.toArray());
     }
@@ -282,20 +277,19 @@ function createArmAnimations(shoulderL, shoulderR, elbowL, elbowR, analysisData,
     ];
     
     for (const phase of rightArmPhases) {
-        const qSwing = new THREE.Quaternion().setFromEuler(new THREE.Euler(phase.swing, 0, 0));
         const qDown = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, phase.down));
+        const qSwing = new THREE.Quaternion().setFromEuler(new THREE.Euler(phase.swing, 0, 0));
         const combined = qDown.multiply(qSwing);
         rightShoulderValues.push(...combined.toArray());
     }
     tracks.push(new THREE.QuaternionKeyframeTrack(`${shoulderR.name}.quaternion`, times, rightShoulderValues, interpolation));
 
-    // Elbows - slight natural bend when arms swing
-    const elbowBendAngle = Math.PI / 16; // Small natural bend
+    // Elbows - slight natural bend, more bend when arms swing
+    const elbowBendAngle = Math.PI / 20; // Smaller natural bend
     
     const leftElbowValues = [];
     for (let i = 0; i < 9; i++) {
-        // Slightly more bend when arm is swinging
-        const bendMultiplier = i % 2 === 0 ? 1.5 : 1.0;
+        const bendMultiplier = i % 2 === 0 ? 1.3 : 1.0;
         leftElbowValues.push(...new THREE.Quaternion().setFromEuler(
             new THREE.Euler(0, elbowBendAngle * bendMultiplier, 0)
         ).toArray());
@@ -304,7 +298,7 @@ function createArmAnimations(shoulderL, shoulderR, elbowL, elbowR, analysisData,
 
     const rightElbowValues = [];
     for (let i = 0; i < 9; i++) {
-        const bendMultiplier = i % 2 === 0 ? 1.5 : 1.0;
+        const bendMultiplier = i % 2 === 0 ? 1.3 : 1.0;
         rightElbowValues.push(...new THREE.Quaternion().setFromEuler(
             new THREE.Euler(0, -elbowBendAngle * bendMultiplier, 0)
         ).toArray());
